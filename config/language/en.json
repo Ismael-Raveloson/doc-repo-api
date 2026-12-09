@@ -1,0 +1,7 @@
+{
+  "tabs": [
+    { "$ref": "./en/partnership.json" },
+    { "$ref": "./en/guide-api-v2.json" },
+    { "$ref": "./en/changelog.json" }
+  ]
+}

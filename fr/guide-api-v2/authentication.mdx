@@ -1,0 +1,97 @@
+---
+title: "Authentification"
+---
+
+L'API utilise le protocole **OAuth2 Client Credentials** combiné à OpenID Connect, selon le diagramme de séquence suivant :
+
+```mermaid
+sequenceDiagram
+    participant App as Votre application
+    participant Auth as Serveur d'autorisation SERENSIA
+    participant API as API SERENSIA
+    App->>Auth: POST /openid/connect/token (client_id, client_secret)
+    Auth-->>App: access_token + expires_in
+    App->>API: Requête + en-tête Authorization: Bearer {access_token}
+    API-->>App: Réponse
+```
+
+<Steps>
+  <Step title="Demander un token">
+    Envoyez vos identifiants au serveur d'autorisation :
+
+<CodeGroup>
+    ```bash cURL
+    curl --location 'https://api-serensia-recette.cloud.serensia.net/openid/connect/token' \
+    --header 'Content-Type: application/x-www-form-urlencoded' \
+    --data-urlencode 'grant_type=client_credentials' \
+    --data-urlencode 'client_id=votre_client_id' \
+    --data-urlencode 'client_secret=votre_client_secret'
+    ```
+
+    ```powershell PowerShell
+    $body = @{
+    grant_type    = 'client_credentials'
+    client_id     = 'votre_client_id'
+    client_secret = 'votre_client_secret'
+    }
+    $response = Invoke-RestMethod -Method Post `
+    -Uri 'https://api-serensia-recette.cloud.serensia.net/openid/connect/token' `
+    -ContentType 'application/x-www-form-urlencoded' `
+    -Body $body
+    $response.access_token
+    ```
+
+    ```javascript Node.js
+    const response = await fetch(
+    "https://api-serensia-recette.cloud.serensia.net/openid/connect/token",
+    {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+        grant_type: "client_credentials",
+        client_id: "votre_client_id",
+        client_secret: "votre_client_secret",
+        }),
+    }
+    );
+    const { access_token } = await response.json();
+    ```
+
+    ```python Python
+    import requests
+
+    response = requests.post(
+        "https://api-serensia-recette.cloud.serensia.net/openid/connect/token",
+        data={
+            "grant_type": "client_credentials",
+            "client_id": "votre_client_id",
+            "client_secret": "votre_client_secret",
+        },
+    )
+    access_token = response.json()["access_token"]
+    ```
+
+</CodeGroup>
+  </Step>
+
+  <Step title="Récupérer le token dans la réponse">
+    Exemple de réponse :
+
+    ```json 200 OK
+    {
+    "access_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "token_type": "Bearer",
+    "expires_in": 3600
+    }
+    ```
+  </Step>
+
+  <Step title="Utiliser le token dans vos appels">
+    Ajoutez le token dans l'en-tête `Authorization` de chaque requête :
+
+```bash cURL
+curl 'https://api-serensia-recette.cloud.serensia.net/...' \
+  --header 'Authorization: Bearer votre_access_token'
+```
+  </Step>
+</Steps>

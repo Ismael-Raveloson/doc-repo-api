@@ -1,0 +1,102 @@
+---
+title: "Version 3.34.131.1910"
+sidebarTitle: "3.34.131.1910"
+description: "Released to production on Wednesday, November 25"
+---
+
+{/* TRADUCTION À RELIRE */}
+
+This version (3.34.131.1910) brings the following changes.
+
+<Info>
+
+**Action required**
+
+- An invoice is rejected (213, `REJ_SEMAN`) when a SIREN or a French VAT number it carries has an incorrect check key ([Platform](#platform)).
+- A member can no longer modify or end an addressing line requested by another active member of the same SIREN ([Platform](#platform)).
+- Members of the same SIREN share their e-reporting VAT periodicity ([Platform](#platform)).
+- `pdp.v3.member.einvoicing.invoice.status.changed` is no longer sent for an e-reporting invoice ([Webhooks](#webhooks)).
+
+</Info>
+
+## Platform
+
+### Behavior changes
+
+- An invoice is now rejected (213, `REJ_SEMAN`) when a SIREN or a French VAT number it carries has an incorrect check key. The check covers the seller's and buyer's SIREN and French VAT numbers, for both issued and received invoices. A French VAT number must also contain the SIREN of its party. A foreign VAT number is checked only on its format. The rejection reason indicates the field and the value at fault.
+- A member can no longer modify or end an addressing line requested by another active member of the same SIREN. The change is rejected before sending, with a reason, whether it comes from API v2, API v3 or a configuration file. A line whose requester is inactive can still be taken over.
+- Members of the same SIREN now share their e-reporting VAT periodicity. Setting it on one member (through any API or through a configuration file) sets it on all members of the SIREN, and a new member takes the periodicity already defined for its SIREN. Each member still activates e-reporting on their own side.
+
+### New features
+
+- An international purchase is declared in e-reporting. An invoice by which the member buys from a foreign seller was refused by e-reporting. It is now declared in a flow 10, as buyer and in a separate statement: a member can therefore have two transaction statements for the same period. No payment is declared on this type of invoice, because it is up to the seller to declare payments.
+- A flow 2, a flow 6 or an acknowledgment sent through Peppol is retried after 5 minutes when the recipient platform is temporarily unavailable. The delay then doubles with each attempt, up to 5 h 30 min. It was 5 h 30 min from the first failure.
+- A user whose access to an organization is disabled loses it in less than a minute, even in a session that is already open. The organization also disappears from the list of organizations they can open.
+
+## API v2
+
+### Bug fixes
+
+- Reading the lifecycle events of a busy period no longer fails. `GET /members/{memberId}/invoices/lifecycle` could time out with a `500` error on a period with many events.
+- The lifecycle event search returns each event only once from one page to the next. An event could appear on two pages while another was skipped.
+- An e-reporting invoice is declared in the period of its delivery date, and no longer of its issue date. The platform uses the delivery date (`BT-72`), failing that the end of the billing period (`BT-74`), failing that the issue date. The `businessDate` of a statement source matches this date.
+
+## API v3
+
+### New features
+
+- A hosted PDP can view and resolve its members' address conflicts. `GET /pdps/{pdpId}/conflicts` lists them, and `POST /pdps/{pdpId}/conflicts/{conflictId}/confirm` or `/cancel` resolves one. The member endpoints are unchanged.
+- A hosted PDP can generate and renew the Peppol migration codes of its members' addresses: The member endpoints that generate and renew a code are deprecated: use these new endpoints.
+  - `POST /pdps/{pdpId}/addresses/migrations` generates a code;
+  - `POST /pdps/{pdpId}/addresses/migrations/{migrationId}/rotate` replaces it;
+  - `GET /pdps/{pdpId}/addresses/migrations` lists the migrations of all its members.
+
+### Bug fixes
+
+- An invoice shows the PPF response to its flow 1. The `transmissions.ppf` field now carries the PPF result and its reason; it was always empty.
+- An address upsert with `blockOnConflict` no longer stays pending on a conflict when no platform holds the address. The PPF default line was taken for a holder, so new members appeared as waiting for a platform change instead of being enrolled. Conflicts opened by mistake are confirmed during the upgrade, with their conflict webhook, and their addresses are sent to the PPF on the next run.
+- An address upsert with a migration code now moves the address on the Peppol network when its PPF line is already ours. The upsert was canceled and the code ignored.
+
+## API AFNOR
+
+### New features
+
+- `GET /flows/{flowId}?docType=Converted` returns an invoice in the converted format chosen for its member.
+  - The format is the `convertedInvoiceFormat` of the member's AFNOR configuration, or failing that, that of its distributor.
+  - It is set in API v3 with `PATCH /members/{memberId}/configuration/afnor` or `PATCH /distributors/{distributorId}/configuration/afnor`, and the value `none` removes it.
+  - Without a configured format, the response is `404` `CONVERSION_NOT_CONFIGURED`.
+
+### Bug fixes
+
+- `POST /flows/search` responds again for members with many flows. The request could take up to 30 seconds and fail with a `500` error.
+
+## Webhooks
+
+### Behavior changes
+
+- `pdp.v3.member.einvoicing.invoice.status.changed` is no longer sent for an e-reporting invoice. International B2B, B2C and international B2C invoices sent it at every status change. No e-reporting status webhook replaces it for now. `pdp:invoice:status_updated` in API v1 and v2 is unchanged.
+
+### New features
+
+- A hosted PDP is notified of its members' address conflicts, through `pdp.v3.hosted-pdp.directory.migration.conflict.created` and `pdp.v3.hosted-pdp.directory.migration.conflict.status.changed`.
+
+### Bug fixes
+
+- `pdp.v3.member.einvoicing.invoicing-data.sent` and `pdp.v3.member.einvoicing.invoicing-data.status.changed` are now sent. They were never sent before.
+
+## Performance
+
+- Downloads of invoices carrying many notes are faster, in all formats: readable PDF, UBL, CII and Factur-X.
+- Token requests are faster for an application that has requested many tokens.
+
+## Bug fixes
+
+- When several members of the same SIREN declare in e-reporting, the PPF now receives a single flow 10 for the SIREN. Each member's flow 10 replaced the others'. Each member still downloads their own file and reads the PPF response on their own transmission.
+- An international B2B sale to a buyer outside the European Union without a legal identifier is now declared in e-reporting, the buyer being identified by their country and name. It never reached a statement.
+- An invoice in a foreign currency keeps its VAT accounting currency and its VAT total in that currency (`BT-6`, `BT-111`). This information was lost in the formats produced by the platform: the buyer could not account for VAT in euros, and e-reporting declared VAT in the invoice currency.
+- A file refused as inadmissible now receives its acknowledgment, sent back to the platform that sent it. None was sent; the pending acknowledgments will be sent after the upgrade.
+- A CII invoice received through Peppol under a UBL document type now reaches its recipient. It was recorded as an empty invoice and retried endlessly. Files received in this case will be processed again after the upgrade, unless the issuer has already resent the invoice.
+- API calls keep working when the platform renews its token signing certificate. After an automatic renewal, every call returned `401` until the platform restarted.
+- Creating a member, and declaring an address right after, no longer fail with a `500` error when another update happens at the same time. The same request resent a few seconds later succeeded.
+- An invoice submission of more than 1 GiB on API v2 or v3 is refused with a `413` error that indicates the size and the limit. The connection was cut after the whole file was sent.
+- A routing code containing a space or exceeding 100 characters is refused immediately, with a `400` error, as required by PPF rules `G1.95` and `G1.73`. It was accepted, then refused later by the PPF.

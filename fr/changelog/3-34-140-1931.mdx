@@ -1,0 +1,121 @@
+---
+title: "Version 3.34.140.1931"
+sidebarTitle: "3.34.140.1931"
+description: "Mise en production, mercredi 9 décembre"
+---
+
+Cette version (3.34.140.1931) apporte les évolutions suivantes.
+
+<Info>
+
+**Action requise**
+
+- Une facture déjà déclarée en e-reporting par le membre est refusée avec `IRR_UNICITE` ([Plateforme](#plateforme)).
+- Un flux 10 qui ne viole qu'une règle du schématron est recevable, puis rejeté lors de son rattachement à sa déclaration ([Plateforme](#plateforme)).
+- La liste des pièces jointes d'une facture exclut le PDF lisible et la feuille de style ([API v1 et v2](#api-v1-et-v2)).
+- API v2 uniquement : `documentId` correspond exactement au numéro de facture, et la recherche à partir d'une partie du numéro ne trouve plus la facture ([API v1 et v2](#api-v1-et-v2)).
+- `lifecycleEventId` remplace `lifecycleMessageId` pour identifier un événement de cycle de vie ([API v3](#api-v3)).
+- `invoiceNumber` correspond exactement au numéro de facture, et la recherche à partir d'une partie du numéro ne trouve plus la facture ([API v3](#api-v3)).
+- `POST /flows/search` répond `400` à un `where` sans critère ou contenant une propriété inconnue ([API AFNOR](#api-afnor)).
+
+</Info>
+
+## Plateforme
+
+### Changements de comportement
+
+- Une facture que le membre a déjà déclarée en e-reporting est refusée avec `IRR_UNICITE`. Est refusée une facture de même numéro, même date d'émission et même montant. Une copie antérieure rejetée ou annulée n'empêche pas la déclaration.
+- Un flux 10 qui ne viole qu'une règle du schématron est désormais recevable, puis rejeté lors de son rattachement à sa déclaration. Le rejet liste les règles non respectées. Ce flux était jusqu'ici irrecevable en `IRR_SYNTAX`.
+
+### Nouveautés
+
+- Le vendeur peut encaisser une facture dès que la plateforme l'a émise ou reçue. Un encaissement (212), total ou partiel, est accepté aux statuts 201 et 202, et plus seulement au 200. Il est refusé une fois la facture entièrement encaissée. Le statut Encaissée n'est plus un statut final : sur une facture émise par le membre, un 202 ou un 203 envoyé ensuite par la plateforme de l'acheteur s'applique.
+- Les schématrons PPF des flux 1 et 10 passent en version 1.2, conformément aux spécifications externes v3.2. Une période de facturation d'un jour est acceptée, et un flux 10 accepte un montant encaissé négatif.
+- Les flux 1 et 10.1 portent les codes pays attendus par le PPF pour les départements d'outre-mer. La Guadeloupe, la Martinique et La Réunion sont envoyées en `FR`. Une adresse française dont le code postal commence par 973 est envoyée en `GF`, et par 976 en `YT`.
+- Les flux 1 et 10.1 portent à la fois le code et le libellé du motif d'exonération de TVA, car le PPF refuse une exonération qui ne porte que l'un des deux. Un code seul est envoyé avec son libellé, et un libellé seul avec le code `NR`.
+- Le PDF lisible est plus complet. Sa rubrique finale « autres informations » liste les pièces jointes, le bénéficiaire, les tiers et les autres termes de la facture. Une facture reçue en UBL, CII ou Factur-X est restituée à partir de ce fichier, et la mise en page est revue.
+- Le message d'erreur d'un fichier irrecevable cite, après le code d'irrecevabilité, les premières règles non respectées et leur nombre d'occurrences.
+- Lorsque le PPF rejette le flux 10 commun aux membres d'un même SIREN, chaque membre lit sa propre part. Le membre concerné lit les motifs, avec la position de la facture en faute dans son propre fichier ; les autres membres lisent un message générique.
+- Un envoi Peppol vers un participant non inscrit sur le réseau Peppol est retenté pendant environ deux semaines. Les relances commencent après 5 h 30 puis s'espacent. Au-delà, l'envoi reste en erreur et peut être relancé manuellement.
+- Une facture d'e-reporting déposée avant l'activation de l'e-reporting est refusée, avec un message invitant à la déposer à nouveau une fois l'e-reporting activé.
+
+## API v1 et v2
+
+### Changements de comportement
+
+- La liste des pièces jointes d'une facture exclut désormais le PDF lisible et la feuille de style. Les deux restent téléchargeables par leur identifiant, et le PDF lisible avec le format `CommercialPdf`.
+- API v2 uniquement : `documentId` correspond désormais exactement au numéro de facture. `GET /members/{memberId}/invoices` ne trouve plus une facture à partir d'une partie de son numéro, et la recherche par numéro est nettement plus rapide.
+
+### Nouveautés
+
+- Un encaissement peut être daté. `PUT /members/{memberId}/invoices/{invoiceId}/lifecycle/receive-payment` et `receive-partial-payment` acceptent un `paymentDate` facultatif, qui vaut aujourd'hui par défaut. Cette date ne peut être ni postérieure à aujourd'hui, ni antérieure à la date d'émission de la facture. Elle est transmise avec le statut 212 et détermine la période d'e-reporting du paiement.
+- Les événements de cycle de vie portent la date et les montants du paiement. Dans `GET /members/{memberId}/invoices/lifecycle` :
+  - un événement `paymentReceived` (212) porte `paymentDate`, `paidAmount`, `remainingToPay` et `collectedAmounts` (montant encaissé par taux de TVA) ;
+  - un événement `paymentSent` (211) porte `paidAmount` et `remainingToPay` ;
+  - un montant est négatif lorsqu'il annule un encaissement, et les montants valent `null` pour un événement qui n'en porte pas.
+- La recherche de déclarations d'e-reporting (`GET /members/{memberId}/reporting/statements`) indique le rôle du déclarant dans `issuerRoleCode` : `SE` pour le vendeur, `BY` pour l'acheteur. Cela distingue les deux déclarations qu'un membre peut avoir pour une même période.
+
+### Corrections
+
+- Un membre dispose désormais d'un numéro de TVA, ce qui évite le rejet des factures qu'il finalise à partir de brouillons.
+  - Le membre reçoit le numéro de TVA de son SIREN.
+  - `PUT /members/{memberId}` accepte `vatNumber` pour le modifier, ou le supprimer pour un membre non assujetti.
+  - Un brouillon dont le vendeur est le membre ne peut pas être envoyé tant que le membre n'a pas de numéro de TVA.
+- La liste des fichiers répond lorsqu'elle contient un fichier reçu d'une PDP hébergée sur la même plateforme. `GET /members/{memberId}/files` (et `GET /files` en API v1) répondaient en erreur `500`.
+- Une inscription au plan d'adressage avec une date de début passée répond `400`, avec le motif, au lieu de `500`. Cela vaut pour les établissements, l'unité légale, les services et les suffixes.
+
+## API v3
+
+### Changements de comportement
+
+- Un événement de cycle de vie est désormais identifié par `lifecycleEventId`, qui remplace `lifecycleMessageId`. Cela s'applique à `GET /members/{memberId}/invoices/lifecycle` et à chaque action de cycle de vie. Un changement de statut forme un seul événement, quel que soit le nombre de destinataires.
+- `invoiceNumber` correspond désormais exactement au numéro de facture. `GET /members/{memberId}/invoices` ne trouve plus une facture à partir d'une partie de son numéro, et la recherche par numéro est nettement plus rapide.
+
+### Nouveautés
+
+- La liste des adresses inclut l'unité légale et les établissements actifs du membre qui n'ont pas de ligne d'adressage. Une telle adresse n'a pas de lignes et `ownedByUsInPpf` vaut `false`. `ownedByUsInPeppol` vaut `true` lorsque notre SMP Peppol la publie pour ce membre.
+- La configuration PPF d'une PDP hébergée indique l'état de ses canaux API et EDI vers le PPF. `GET` et `PUT /pdps/{pdpId}/configuration/ppf` renvoient :
+  - `api`, avec son statut, sa dernière vérification, sa dernière réussite et son motif d'échec ; le canal API est vérifié toutes les 15 minutes ;
+  - `edi`, avec son statut, son émission et sa réception.
+- Le détail d'un événement de cycle de vie (`GET /members/{memberId}/invoices/{invoiceId}/lifecycle/{lifecycleEventId}`) donne ses transmissions au PPF et à la contrepartie. Pour chaque transmission : l'étape de transport, l'acquittement du destinataire (recevable 500 ou irrecevable 501, avec son motif) et la destination de la contrepartie.
+- Une facture qui ne doit pas être transmise indique pourquoi. `GET /members/{memberId}/invoices/{invoiceId}/destination` répond target `none`, avec le motif `not-e-invoicing` ou `rejected`.
+
+### Corrections
+
+- Le statut d'un changement d'annuaire indique le fichier de mise à jour envoyé au PPF. `ppfDirectoryStatus.fileId` valait toujours `0` ; il désigne désormais le fichier servi par `GET /addresses/updates/{fileId}`.
+- Un changement d'annuaire refusé par le PPF n'apparaît plus comme appliqué. Une ligne déjà terminée pouvait être prise pour la preuve du changement : `/changes` l'affichait comme réussi alors que `/addresses` ne renvoyait rien.
+
+## API AFNOR
+
+### Changements de comportement
+
+- `POST /flows/search` répond `400` à un `where` sans critère ou contenant une propriété inconnue. Il renvoyait jusqu'ici tous les flux de l'organisation, et un critère placé à côté de `where` était ignoré. Un corps sans `where`, comme `{}`, renvoie toujours tous les flux.
+
+### Corrections
+
+- Une erreur `401` porte désormais un corps d'erreur et un challenge `Bearer`, sur les services Flow et Directory : `MISSING_TOKEN` lorsqu'aucun jeton n'est envoyé, et `INVALID_TOKEN`, avec son motif, lorsque le jeton est refusé. La réponse avait un corps vide.
+- `POST /flows/search` n'expire plus pour les membres ayant de nombreux flux, notamment lorsqu'il combine `flowType` et `ackStatus` `Pending`.
+
+## Performance
+
+- La consultation de l'usage d'une PDP hébergée sur une plage de dates est plus rapide (`GET /pdps/{pdpId}/usage` et `GET /usage`).
+
+## Corrections
+
+- Un numéro de TVA français n'a plus à contenir le SIREN de sa partie, et sa clé peut contenir une lettre. Les factures des membres d'un groupe TVA, qui facturent et sont facturés sous le numéro de TVA du groupe, étaient rejetées (213, `REJ_SEMAN`). Les clés de contrôle du SIREN et du numéro de TVA français restent contrôlées.
+- Plusieurs encaissements partiels reçus d'une autre plateforme s'additionnent. Un 212 reçu avec le seul montant encaissé, sans le reste à payer, soldait toute la facture ; la facture n'est désormais soldée que lorsque les encaissements atteignent son total.
+- Chaque encaissement, partiel ou total, déclare désormais son propre paiement en e-reporting. Un encaissement partiel ne déclarait rien, et une facture soldée déclarait un seul paiement pour tout son montant.
+- Le paiement d'une facture n'est déclaré en e-reporting que pour la TVA sur les encaissements, hors autoliquidation. Seule une facture B2B dont la TVA est exigible à l'encaissement déclare un paiement, et les montants autoliquidés n'y figurent pas.
+- Une facture B2B internationale d'e-reporting dont le code de type de facture n'est pas pris en charge par la plateforme est rejetée, avec le code dans le motif. Elle était retentée sans fin.
+- Une facture interne hors champ, entre deux entités d'un même SIREN, est désormais archivée, sans transmission ni e-reporting. Elle était rejetée sans motif. Le rejet d'une facture hors e-invoicing apparaît désormais dans son cycle de vie, avec son motif.
+- Une facture rejetée à l'initialisation libère son numéro. La facture corrigée peut être redéposée sous le même numéro sans être rejetée comme doublon, et le rejet donne un motif que l'émetteur peut corriger.
+- Une facture dont le SIREN du membre n'a pas 9 chiffres est rejetée. Elle était retentée sans fin.
+- Une facture adressée à une ligne SIRET que le PPF publie en suffixe attend désormais la plateforme du destinataire, au lieu d'être rejetée en 213 `ADR_ERR`.
+- Une facture Peppol sans membre sur la plateforme destinataire reçoit son statut 221. Les factures concernées le recevront à leur prochaine relance automatique.
+- Une facture UBL convertie en CII ou Factur-X conserve son code routage et son identifiant d'assujetti unique. L'identifiant de l'acheteur était perdu lorsqu'il n'était pas un SIRET, un code routage par exemple.
+- Une facture fournisseur que le membre acheteur importe en brouillon, complète et envoie n'est plus rejetée : le numéro de TVA du vendeur est déduit de son SIREN.
+- Un statut de cycle de vie reçu qui ne peut jamais être rattaché à une facture est mis en erreur, avec son motif. Il était retenté sans fin.
+- Une facture UBL, CII ou Factur-X est retentée après une indisponibilité du stockage. Une coupure passagère du stockage ou du réseau l'arrêtait définitivement.
+- Le PDF lisible d'une facture UBL affiche ses données de livraison. L'adresse et la date de livraison des lignes, ainsi qu'une adresse de livraison d'en-tête placée hors norme, étaient perdues.
+- Les lignes d'annuaire terminées sont réalignées chaque jour sur le réseau Peppol. Une ligne dont la publication a pris fin est retirée de notre SMP et du SML lorsque l'annuaire du PPF ne nous l'attribue plus, et une ligne reprise par l'un de nos membres est publiée pour sa propre période.
+- La reprise d'une adresse sur le réseau Peppol aboutit désormais. Une ancienne inscription restée sur notre SMP la bloquait.

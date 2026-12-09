@@ -1,0 +1,122 @@
+---
+title: "Version 3.34.140.1931"
+sidebarTitle: "3.34.140.1931"
+---
+
+{/* TRADUCTION À RELIRE */}
+
+This version (3.34.140.1931) brings the following changes.
+
+<Info>
+
+**Action required**
+
+- An invoice already declared in e-reporting by the member is refused with `IRR_UNICITE` ([Platform](#platform)).
+- A flow 10 that violates only a schematron rule is admissible, then rejected when it is attached to its statement ([Platform](#platform)).
+- The list of an invoice's attachments excludes the readable PDF and the stylesheet ([API v1 and v2](#api-v1-and-v2)).
+- API v2 only: `documentId` exactly matches the invoice number, and a search on part of the number no longer finds the invoice ([API v1 and v2](#api-v1-and-v2)).
+- `lifecycleEventId` replaces `lifecycleMessageId` to identify a lifecycle event ([API v3](#api-v3)).
+- `invoiceNumber` exactly matches the invoice number, and a search on part of the number no longer finds the invoice ([API v3](#api-v3)).
+- `POST /flows/search` returns `400` for a `where` with no criteria or containing an unknown property ([API AFNOR](#api-afnor)).
+
+</Info>
+
+## Platform
+
+### Behavior changes
+
+- An invoice that the member has already declared in e-reporting is refused with `IRR_UNICITE`. An invoice with the same number, the same issue date and the same amount is refused. An earlier copy that was rejected or canceled does not prevent the declaration.
+- A flow 10 that violates only a schematron rule is now admissible, then rejected when it is attached to its statement. The rejection lists the rules that were not met. Until now, this flow was inadmissible with `IRR_SYNTAX`.
+
+### New features
+
+- The seller can collect payment on an invoice as soon as the platform has issued or received it. A payment collection (212), full or partial, is accepted at statuses 201 and 202, and no longer only at 200. It is refused once the invoice is fully collected. The Collected status is no longer a final status: on an invoice issued by the member, a 202 or 203 sent afterwards by the buyer's platform applies.
+- The PPF schematrons for flows 1 and 10 move to version 1.2, in line with the external specifications v3.2. A one-day billing period is accepted, and a flow 10 accepts a negative collected amount.
+- Flows 1 and 10.1 carry the country codes expected by the PPF for the overseas departments. Guadeloupe, Martinique and La Réunion are sent as `FR`. A French address whose postal code starts with 973 is sent as `GF`, and with 976 as `YT`.
+- Flows 1 and 10.1 carry both the code and the label of the VAT exemption reason, because the PPF refuses an exemption that carries only one of the two. A code alone is sent with its label, and a label alone with the code `NR`.
+- The readable PDF is more complete. Its final "other information" section lists the attachments, the payee, the third parties and the other terms of the invoice. An invoice received in UBL, CII or Factur-X is rendered from that file, and the layout has been redesigned.
+- The error message for an inadmissible file cites, after the inadmissibility code, the first rules that were not met and their number of occurrences.
+- When the PPF rejects the flow 10 shared by the members of the same SIREN, each member reads their own part. The member concerned reads the reasons, with the position of the faulty invoice in their own file; the other members read a generic message.
+- A Peppol transmission to a participant not registered on the Peppol network is retried for about two weeks. Retries start after 5 h 30 min and then become less frequent. Beyond that, the transmission remains in error and can be restarted manually.
+- An e-reporting invoice submitted before e-reporting is activated is refused, with a message asking you to submit it again once e-reporting is activated.
+
+## API v1 and v2
+
+### Behavior changes
+
+- The list of an invoice's attachments now excludes the readable PDF and the stylesheet. Both can still be downloaded by their identifier, and the readable PDF with the `CommercialPdf` format.
+- API v2 only: `documentId` now exactly matches the invoice number. `GET /members/{memberId}/invoices` no longer finds an invoice from part of its number, and searching by number is significantly faster.
+
+### New features
+
+- A payment collection can be dated. `PUT /members/{memberId}/invoices/{invoiceId}/lifecycle/receive-payment` and `receive-partial-payment` accept an optional `paymentDate`, which defaults to today. This date can be neither later than today nor earlier than the invoice issue date. It is sent with status 212 and determines the e-reporting period of the payment.
+- Lifecycle events carry the payment date and amounts. In `GET /members/{memberId}/invoices/lifecycle`:
+  - a `paymentReceived` event (212) carries `paymentDate`, `paidAmount`, `remainingToPay` and `collectedAmounts` (amount collected per VAT rate);
+  - a `paymentSent` event (211) carries `paidAmount` and `remainingToPay`;
+  - an amount is negative when it cancels a payment collection, and amounts are `null` for an event that does not carry any.
+- The e-reporting statement search (`GET /members/{memberId}/reporting/statements`) indicates the declarant's role in `issuerRoleCode`: `SE` for the seller, `BY` for the buyer. This distinguishes the two statements a member can have for the same period.
+
+### Bug fixes
+
+- A member now has a VAT number, which prevents the rejection of invoices they finalize from drafts.
+  - The member receives the VAT number of their SIREN.
+  - `PUT /members/{memberId}` accepts `vatNumber` to change it, or to remove it for a member not subject to VAT.
+  - A draft whose seller is the member cannot be sent as long as the member has no VAT number.
+- The file list responds when it contains a file received from a PDP hosted on the same platform. `GET /members/{memberId}/files` (and `GET /files` in API v1) returned a `500` error.
+- An addressing plan registration with a past start date returns `400`, with the reason, instead of `500`. This applies to establishments, the legal unit, services and suffixes.
+
+## API v3
+
+### Behavior changes
+
+- A lifecycle event is now identified by `lifecycleEventId`, which replaces `lifecycleMessageId`. This applies to `GET /members/{memberId}/invoices/lifecycle` and to every lifecycle action. A status change forms a single event, regardless of the number of recipients.
+- `invoiceNumber` now exactly matches the invoice number. `GET /members/{memberId}/invoices` no longer finds an invoice from part of its number, and searching by number is significantly faster.
+
+### New features
+
+- The address list includes the member's legal unit and active establishments that have no addressing line. Such an address has no lines and `ownedByUsInPpf` is `false`. `ownedByUsInPeppol` is `true` when our Peppol SMP publishes it for this member.
+- The PPF configuration of a hosted PDP shows the state of its API and EDI channels to the PPF. `GET` and `PUT /pdps/{pdpId}/configuration/ppf` return:
+  - `api`, with its status, its last check, its last success and its failure reason; the API channel is checked every 15 minutes;
+  - `edi`, with its status, its sending and its receiving.
+- The detail of a lifecycle event (`GET /members/{memberId}/invoices/{invoiceId}/lifecycle/{lifecycleEventId}`) gives its transmissions to the PPF and to the counterparty. For each transmission: the transport step, the recipient's acknowledgment (admissible 500 or inadmissible 501, with its reason) and the counterparty's destination.
+- An invoice that must not be transmitted indicates why. `GET /members/{memberId}/invoices/{invoiceId}/destination` returns target `none`, with the reason `not-e-invoicing` or `rejected`.
+
+### Bug fixes
+
+- The status of a directory change indicates the update file sent to the PPF. `ppfDirectoryStatus.fileId` was always `0`; it now refers to the file served by `GET /addresses/updates/{fileId}`.
+- A directory change refused by the PPF no longer appears as applied. An already ended line could be taken as proof of the change: `/changes` showed it as successful while `/addresses` returned nothing.
+
+## API AFNOR
+
+### Behavior changes
+
+- `POST /flows/search` returns `400` for a `where` with no criteria or containing an unknown property. Until now, it returned all the organization's flows, and a criterion placed next to `where` was ignored. A body without `where`, such as `{}`, still returns all flows.
+
+### Bug fixes
+
+- A `401` error now carries an error body and a `Bearer` challenge, on the Flow and Directory services: `MISSING_TOKEN` when no token is sent, and `INVALID_TOKEN`, with its reason, when the token is refused. The response had an empty body.
+- `POST /flows/search` no longer times out for members with many flows, especially when it combines `flowType` and `ackStatus` `Pending`.
+
+## Performance
+
+- Viewing the usage of a hosted PDP over a date range is faster (`GET /pdps/{pdpId}/usage` and `GET /usage`).
+
+## Bug fixes
+
+- A French VAT number no longer has to contain the SIREN of its party, and its key can contain a letter. Invoices from members of a VAT group, who invoice and are invoiced under the group's VAT number, were rejected (213, `REJ_SEMAN`). The check keys of the SIREN and of the French VAT number are still checked.
+- Several partial payment collections received from another platform add up. A 212 received with only the collected amount, without the remaining amount to pay, settled the whole invoice; the invoice is now settled only when the payment collections reach its total.
+- Each payment collection, partial or full, now declares its own payment in e-reporting. A partial payment collection declared nothing, and a settled invoice declared a single payment for its whole amount.
+- An invoice's payment is declared in e-reporting only for VAT on payment collections, excluding reverse charge. Only a B2B invoice whose VAT is due on payment collection declares a payment, and reverse-charged amounts are not included.
+- An international B2B e-reporting invoice whose invoice type code is not supported by the platform is rejected, with the code in the reason. It was retried endlessly.
+- An internal out-of-scope invoice, between two entities of the same SIREN, is now archived, without transmission or e-reporting. It was rejected without a reason. The rejection of an invoice outside e-invoicing now appears in its lifecycle, with its reason.
+- An invoice rejected at initialization releases its number. The corrected invoice can be resubmitted under the same number without being rejected as a duplicate, and the rejection gives a reason that the issuer can correct.
+- An invoice whose member SIREN does not have 9 digits is rejected. It was retried endlessly.
+- An invoice addressed to a SIRET line that the PPF publishes as a suffix now waits for the recipient's platform, instead of being rejected with 213 `ADR_ERR`.
+- A Peppol invoice with no member on the recipient platform receives its 221 status. The invoices concerned will receive it at their next automatic retry.
+- A UBL invoice converted to CII or Factur-X keeps its routing code and its unique taxable person identifier. The buyer's identifier was lost when it was not a SIRET, for example a routing code.
+- A supplier invoice that the buyer member imports as a draft, completes and sends is no longer rejected: the seller's VAT number is derived from their SIREN.
+- A received lifecycle status that can never be attached to an invoice is put in error, with its reason. It was retried endlessly.
+- A UBL, CII or Factur-X invoice is retried after a storage outage. A temporary storage or network outage stopped it permanently.
+- The readable PDF of a UBL invoice shows its delivery data. The delivery address and date of the lines, as well as a header delivery address placed outside the standard, were lost.
+- Ended directory lines are realigned every day on the Peppol network. A line whose publication has ended is removed from our SMP and from the SML when the PPF directory no longer assigns it to us, and a line taken over by one of our members is published for its own period.
+- Taking over an address on the Peppol network now succeeds. An old registration left on our SMP was blocking it.

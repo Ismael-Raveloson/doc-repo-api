@@ -1,0 +1,77 @@
+---
+title: "Prerequisites and access"
+description: "Everything starts with our teams sending you a key pair"
+---
+
+## SANDBOX
+The SANDBOX is the test environment provided to validate the technical integration before going to production. 
+It lets you simulate API calls (member creation, invoice submission, webhooks, etc.), but SERENSIA states that no demo data is provided. 
+You must therefore create and manage all the required objects through the API. 
+Note that the SANDBOX does not necessarily reflect the state or completeness of a real directory as in production, which limits some test scenarios related to directory registration/deregistration. 
+The SANDBOX lets you validate the mechanics of API calls, webhooks, asynchronous processing and object creation. 
+However, it does not necessarily let you fully simulate the behavior of the PPF directory, especially cases of failed registration, takeover by another PA, or disappearing entries. 
+We recommend separating a "technical API" test plan in the SANDBOX from a "real directory process" test plan in production as soon as possible.
+
+
+## PRODUCTION
+The production environment is available once the integration process has been validated.
+For a white label, the PA must be officially registered before going to production. 
+Two cases need to be considered:
+
+  - a white-label PA, which holds its own registration;
+  - a grey-label PA, which does not hold a registration.
+
+This constraint means the integration process takes place in two stages: a validation phase in the SANDBOX environment, followed by a switch to production at operational start-up, whether or not there is a registration. 
+You should also plan for the fact that data is not automatically "copied" between the SANDBOX and production, which means you must replay the registrations or settings when moving to real operating conditions
+
+## What you need before you start
+<Steps>
+  <Step>
+    **Your API credentials**: a `client_id` and a `client_secret` provided by SERENSIA
+  </Step>
+  <Step>
+    **Your `pdpId`**: the identifier of the PA you will operate on (for grey labels, this is the Serensia PA)
+  </Step>
+  <Step>
+    **A development environment**: able to make REST calls (Postman, cURL, your language of choice).
+  </Step>
+  <Step>
+    **Your customers' KYC documents**: to be collected beforehand
+  </Step>
+</Steps>
+
+
+## Choose your API version
+
+Select the documentation for the API version you are integrating.
+
+<Columns cols={2}>
+  <Card
+    title="API V3"
+    icon="rocket"
+    color="#3b64ac"
+  >
+    **For any new integration.**
+    Latest version of the API, currently in development.
+  </Card>
+
+  <Card
+    title="API V2 · Recommended"
+    icon="layer-group"
+    color="#3b64ac"
+    href="/en/guide-api-v2/authentication"
+  >
+    **For existing integrations.**
+    Reference documentation for partners already connected on V2.
+  </Card>
+</Columns>
+
+<Accordion title="Which version should I choose?">
+
+| Your situation | Recommended version |
+| --- | --- |
+| You are starting your integration | **V3** |
+| You are already connected on V2 and in production | **V2**, then plan the migration to V3 |
+| You are preparing a V2 → V3 migration | Check both documentations |
+
+</Accordion>

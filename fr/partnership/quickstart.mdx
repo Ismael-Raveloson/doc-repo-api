@@ -1,0 +1,77 @@
+---
+title: "Prérequis et accès"
+description: "Tout commence par l'envoi d'un couple de clé par nos équipes"
+---
+
+## SANDBOX
+La SANDBOX est l’environnement de test mis à disposition pour valider l’intégration technique avant passage en production. 
+Elle permet de simuler les appels API (création de membres, dépôt de factures, webhooks, etc.), mais SERENSIA indique qu’aucune donnée de démonstration n’est fournie. 
+Il faut donc créer et piloter l’ensemble des objets nécessaires via API. 
+Il est important de noter que la SANDBOX ne reflète pas nécessairement l’état ou la complétude d’un annuaire réel comme en production, ce qui limite certains scénarios de test liés à l’inscription/désinscription dans l’annuaire. 
+La SANDBOX permet de valider la mécanique des appels API, les webhooks, l’asynchrone, et la création d’objets. 
+En revanche, elle ne permet pas nécessairement de simuler complètement le comportement de l’annuaire PPF, notamment les cas d’échec d’inscription, de reprise par une autre PA, ou de disparition de lignes. 
+Il est recommandé de distinguer un plan de test “API technique” en SANDBOX et un plan de test “process annuaire réel” en production dès que possible.
+
+
+## PRODUCTION
+L’environnement de production est accessible après validation du parcours d’intégration.
+Dans le cas d'une marque blanche, elle doit être immatriculée avant le passage en production. 
+En effet, deux cas de figure sont à considérer :
+
+  - une PA en marque blanche, qui porte une immatriculation;
+  - une PA en marque grise, qui ne porte pas d'immatriculation.
+
+Cette contrainte implique que le parcours d’intégration se déroule en deux temps : une phase de validation en environnement de SANDBOX, suivie d’un basculement en production lors du démarrage opérationnel, qu’il y ait immatriculation ou non. 
+Il convient également d’anticiper l’absence de “copie” automatique des données entre la SANDBOX et la production, ce qui impose de rejouer les inscriptions ou les paramétrages au moment du passage en conditions réelles d’exploitation
+
+## Ce dont vous avez besoin avant de commencer
+<Steps>
+  <Step>
+    **Vos identifiants API** : un `client_id` et un `client_secret` fournis par SERENSIA
+  </Step>
+  <Step>
+    **Votre `pdpId`** : l'identifiant de la PA sur laquelle vous allez opérer (pour les marques grises c'est la PA Serensia)
+  </Step>
+  <Step>
+    **Un environnement de développement** : capable d'effectuer des appels REST (Postman, cURL, votre langage de prédilection).
+  </Step>
+  <Step>
+    **Les documents KYC de vos clients** : à collecter en amont
+  </Step>
+</Steps>
+
+
+## Choisissez votre version d'API
+
+Sélectionnez la documentation correspondant à la version de l'API que vous intégrez.
+
+<Columns cols={2}>
+  <Card
+    title="API V3"
+    icon="rocket"
+    color="#3b64ac"
+  >
+    **Pour toute nouvelle intégration.**
+    Dernière version de l'API, en cours de développement.
+  </Card>
+
+  <Card
+    title="API V2 · Recommandée"
+    icon="layer-group"
+    color="#3b64ac"
+    href="/fr/guide-api-v2/authentication"
+  >
+    **Pour les intégrations existantes.**
+    Documentation de référence pour les partenaires déjà raccordés en V2.
+  </Card>
+</Columns>
+
+<Accordion title="Quelle version choisir ?">
+
+| Votre situation | Version conseillée |
+| --- | --- |
+| Vous démarrez votre intégration | **V3** |
+| Vous êtes déjà raccordé en V2 et en production | **V2**, puis planifiez la migration vers la V3 |
+| Vous préparez une migration V2 → V3 | Consultez les deux documentations |
+
+</Accordion>

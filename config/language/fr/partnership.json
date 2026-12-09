@@ -1,0 +1,9 @@
+{
+  "tab": "Partenariat",
+  "groups": [
+    {
+      "group": " ",
+      "pages": ["fr/partnership/index", "fr/partnership/quickstart"]
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+---
+title: "Version 3.34.131.1910"
+sidebarTitle: "3.34.131.1910"
+description: "Mise en production, mercredi 25 novembre"
+---
+
+Cette version (3.34.131.1910) apporte les évolutions suivantes.
+
+<Info>
+
+**Action requise**
+
+- Une facture est rejetée (213, `REJ_SEMAN`) lorsqu'un SIREN ou un numéro de TVA français qu'elle porte a une clé de contrôle erronée ([Plateforme](#plateforme)).
+- Un membre ne peut plus modifier ni terminer une ligne d'adressage demandée par un autre membre actif du même SIREN ([Plateforme](#plateforme)).
+- Les membres d'un même SIREN partagent leur périodicité de TVA d'e-reporting ([Plateforme](#plateforme)).
+- `pdp.v3.member.einvoicing.invoice.status.changed` n'est plus envoyé pour une facture d'e-reporting ([Webhooks](#webhooks)).
+
+</Info>
+
+## Plateforme
+
+### Changements de comportement
+
+- Une facture est désormais rejetée (213, `REJ_SEMAN`) lorsqu'un SIREN ou un numéro de TVA français qu'elle porte a une clé de contrôle erronée. Le contrôle porte sur le SIREN du vendeur et de l'acheteur et sur les numéros de TVA français, pour les factures émises comme reçues. Un numéro de TVA français doit aussi contenir le SIREN de sa partie. Un numéro de TVA étranger n'est contrôlé que sur son format. Le motif du rejet indique le champ et la valeur en cause.
+- Un membre ne peut plus modifier ni terminer une ligne d'adressage demandée par un autre membre actif du même SIREN. La modification est rejetée avant envoi, avec un motif, qu'elle vienne de l'API v2, de l'API v3 ou d'un fichier de configuration. Une ligne dont le demandeur est inactif peut toujours être reprise.
+- Les membres d'un même SIREN partagent désormais leur périodicité de TVA d'e-reporting. La fixer sur un membre (par n'importe quelle API ou par fichier de configuration) la fixe sur tous les membres du SIREN, et un nouveau membre prend la périodicité déjà définie pour son SIREN. Chaque membre continue d'activer l'e-reporting de son côté.
+
+### Nouveautés
+
+- Un achat international est déclaré en e-reporting. Une facture par laquelle le membre achète à un vendeur étranger était refusée par l'e-reporting. Elle est désormais déclarée dans un flux 10, en tant qu'acheteur et dans une déclaration distincte : un membre peut donc avoir deux déclarations de transactions pour une même période. Aucun paiement n'est déclaré sur ce type de facture, car c'est au vendeur de déclarer les paiements.
+- Un flux 2, un flux 6 ou un acquittement envoyé par Peppol est retenté après 5 minutes lorsque la plateforme destinataire est momentanément indisponible. Le délai double ensuite à chaque tentative, jusqu'à 5 h 30. Il était de 5 h 30 dès le premier échec.
+- Un utilisateur dont l'accès à une organisation est désactivé le perd en moins d'une minute, même dans une session déjà ouverte. L'organisation disparaît aussi de la liste des organisations qu'il peut ouvrir.
+
+## API v2
+
+### Corrections
+
+- La lecture des événements de cycle de vie d'une période chargée n'échoue plus. `GET /members/{memberId}/invoices/lifecycle` pouvait expirer en erreur `500` sur une période comptant de nombreux événements.
+- La recherche des événements de cycle de vie renvoie chaque événement une seule fois d'une page à l'autre. Un événement pouvait apparaître sur deux pages pendant qu'un autre était sauté.
+- Une facture d'e-reporting est déclarée dans la période de sa date de livraison, et non plus de sa date d'émission. La plateforme prend la date de livraison (`BT-72`), à défaut la fin de la période de facturation (`BT-74`), à défaut la date d'émission. Le `businessDate` d'une source de déclaration correspond à cette date.
+
+## API v3
+
+### Nouveautés
+
+- Une PDP hébergée peut consulter et résoudre les conflits d'adresse de ses membres. `GET /pdps/{pdpId}/conflicts` les liste, et `POST /pdps/{pdpId}/conflicts/{conflictId}/confirm` ou `/cancel` en résout un. Les endpoints des membres sont inchangés.
+- Une PDP hébergée peut produire et renouveler les codes de migration Peppol des adresses de ses membres : Les endpoints des membres qui produisent et renouvellent un code sont dépréciés : utilisez ces nouveaux endpoints.
+  - `POST /pdps/{pdpId}/addresses/migrations` produit un code ;
+  - `POST /pdps/{pdpId}/addresses/migrations/{migrationId}/rotate` le remplace ;
+  - `GET /pdps/{pdpId}/addresses/migrations` liste les migrations de tous ses membres.
+
+### Corrections
+
+- Une facture affiche la réponse du PPF à son flux 1. Le champ `transmissions.ppf` porte désormais le résultat du PPF et son motif ; il était toujours vide.
+- Un upsert d'adresse avec `blockOnConflict` ne reste plus en attente sur un conflit lorsqu'aucune plateforme ne détient l'adresse. La ligne par défaut du PPF était prise pour un détenteur, si bien que les nouveaux membres apparaissaient en attente d'un changement de plateforme au lieu d'être enrôlés. Les conflits ouverts à tort sont confirmés lors de la montée de version, avec leur webhook de conflit, et leurs adresses sont envoyées au PPF au passage suivant.
+- Un upsert d'adresse avec un code de migration déplace désormais l'adresse sur le réseau Peppol lorsque sa ligne PPF est déjà la nôtre. L'upsert était annulé et le code ignoré.
+
+## API AFNOR
+
+### Nouveautés
+
+- `GET /flows/{flowId}?docType=Converted` restitue une facture dans le format converti choisi pour son membre.
+  - Le format est le `convertedInvoiceFormat` de la configuration AFNOR du membre, ou à défaut celui de son distributeur.
+  - Il se règle en API v3 avec `PATCH /members/{memberId}/configuration/afnor` ou `PATCH /distributors/{distributorId}/configuration/afnor`, et la valeur `none` le supprime.
+  - Sans format configuré, la réponse est `404` `CONVERSION_NOT_CONFIGURED`.
+
+### Corrections
+
+- `POST /flows/search` répond de nouveau pour les membres ayant de nombreux flux. La requête pouvait prendre jusqu'à 30 secondes et échouer en erreur `500`.
+
+## Webhooks
+
+### Changements de comportement
+
+- `pdp.v3.member.einvoicing.invoice.status.changed` n'est plus envoyé pour une facture d'e-reporting. Les factures B2B internationales, B2C et B2C internationales l'envoyaient à chaque changement de statut. Aucun webhook de statut d'e-reporting ne le remplace pour l'instant. `pdp:invoice:status_updated` des API v1 et v2 est inchangé.
+
+### Nouveautés
+
+- Une PDP hébergée est notifiée des conflits d'adresse de ses membres, via `pdp.v3.hosted-pdp.directory.migration.conflict.created` et `pdp.v3.hosted-pdp.directory.migration.conflict.status.changed`.
+
+### Corrections
+
+- `pdp.v3.member.einvoicing.invoicing-data.sent` et `pdp.v3.member.einvoicing.invoicing-data.status.changed` sont désormais envoyés. Ils ne l'étaient jamais.
+
+## Performance
+
+- Les téléchargements de factures portant de nombreuses notes sont plus rapides, dans tous les formats : PDF lisible, UBL, CII et Factur-X.
+- Les demandes de jeton sont plus rapides pour une application qui a demandé de nombreux jetons.
+
+## Corrections
+
+- Lorsque plusieurs membres d'un même SIREN déclarent en e-reporting, le PPF reçoit désormais un seul flux 10 pour le SIREN. Le flux 10 de chaque membre remplaçait ceux des autres. Chaque membre télécharge toujours son propre fichier et lit la réponse du PPF sur sa propre transmission.
+- Une vente B2B internationale à un acheteur hors de l'Union européenne sans identifiant légal est désormais déclarée en e-reporting, l'acheteur étant identifié par son pays et son nom. Elle n'atteignait jamais de déclaration.
+- Une facture en devise étrangère conserve sa devise de comptabilisation de la TVA et son total de TVA dans cette devise (`BT-6`, `BT-111`). Ces informations étaient perdues dans les formats produits par la plateforme : l'acheteur ne pouvait pas comptabiliser la TVA en euros, et l'e-reporting déclarait la TVA dans la devise de la facture.
+- Un fichier refusé comme irrecevable reçoit désormais son acquittement, renvoyé à la plateforme qui l'a envoyé. Aucun n'était envoyé ; les acquittements dus seront envoyés après la montée de version.
+- Une facture CII reçue par Peppol sous un type de document UBL atteint désormais son destinataire. Elle était enregistrée comme une facture vide et retentée sans fin. Les fichiers reçus dans ce cas seront traités à nouveau après la montée de version, sauf si l'émetteur a déjà renvoyé la facture.
+- Les appels aux API continuent de fonctionner lorsque la plateforme renouvelle son certificat de signature des jetons. Après un renouvellement automatique, chaque appel répondait `401` jusqu'au redémarrage de la plateforme.
+- La création d'un membre, et la déclaration d'une adresse juste après, n'échouent plus en erreur `500` lorsqu'une autre mise à jour a lieu au même moment. La même requête renvoyée quelques secondes plus tard passait.
+- Un dépôt de facture de plus de 1 Gio sur l'API v2 ou v3 est refusé avec une erreur `413` qui indique la taille et la limite. La connexion était coupée après l'envoi du fichier entier.
+- Un code routage contenant une espace ou dépassant 100 caractères est refusé immédiatement, avec une erreur `400`, comme l'exigent les règles `G1.95` et `G1.73` du PPF. Il était accepté, puis refusé plus tard par le PPF.
